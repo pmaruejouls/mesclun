@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calendrier Maraîcher</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:ital,wght@0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f7f8fa;--surface:#fff;--border:#e2e6ea;--border-light:#edf0f3;
+  --text:#1a2332;--text-mid:#5a6478;--text-soft:#9aa3b0;
+  --accent:#2e7d52;--accent-light:#e8f5ee;
+  --sidebar-w:230px;--header-h:88px;--row-h:40px;--week-w:22px;
+  --gel-bg:#ddeef8;--gel-icon:#5a9bc2;
+  --semis:#f4c842;--plantation:#4caf50;--recolte:#c0392b;--abri:#8e6bc4;
+  --font:'Lato',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:13px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+/* TOP BAR */
+.topbar{height:50px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,.06);z-index:30}
+.logo{font-family:'Playfair Display',serif;font-size:16px;color:var(--text);font-weight:600;white-space:nowrap}
+.logo em{color:var(--accent);font-style:italic}
+.sep{width:1px;height:22px;background:var(--border);flex-shrink:0}
+.cp-wrap{display:flex;align-items:center;gap:7px}
+.cp-wrap label{font-size:11px;color:var(--text-mid);white-space:nowrap}
+.cp-in{border:1px solid var(--border);border-radius:5px;padding:5px 9px;font-size:12px;width:76px;letter-spacing:1px;font-family:var(--font);color:var(--text)}
+.cp-in:focus{outline:none;border-color:var(--accent)}
+.btn-loc{background:var(--accent);color:#fff;border:none;border-radius:5px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn-loc:hover{background:#256645}
+.zone-pill{background:var(--accent-light);color:var(--accent);border-radius:20px;padding:3px 11px;font-size:11px;font-weight:700;display:none;border:1px solid #b8dfc8;white-space:nowrap}
+.zone-pill.show{display:inline-block}
+.chips{display:flex;gap:5px;overflow-x:auto}
+.chip{border:1px solid var(--border);border-radius:20px;padding:3px 11px;font-size:11px;font-weight:700;color:var(--text-mid);background:var(--surface);cursor:pointer;transition:all .12s;white-space:nowrap;flex-shrink:0}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chip.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.saison-tag{border:1px solid var(--border);border-radius:5px;padding:4px 11px;font-size:11px;font-weight:700;color:var(--text-mid)}
+/* LEGEND */
+.legbar{height:28px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px 0 calc(var(--sidebar-w) + 16px);gap:18px;flex-shrink:0}
+.leg-i{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--text-soft)}
+.leg-d{width:10px;height:8px;border-radius:2px;flex-shrink:0}
+
+/* ── MAIN LAYOUT ── */
+/* La zone principale = sidebar à gauche + gantt.
+   Le scroll vertical est géré par un seul conteneur (#scroll-host)
+   qui contient côte à côte la sidebar-body et le gtable.
+   Le header gantt et le header sidebar restent sticky. */
+.main-wrap{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+
+/* Rangée supérieure : sb-head sticky | g-head sticky */
+.heads-row{
+  display:flex;flex-shrink:0;
+  border-bottom:2px solid var(--border);
+  position:sticky;top:0;z-index:20;background:var(--surface)
+}
+.sb-head{
+  width:var(--sidebar-w);flex-shrink:0;
+  display:flex;flex-direction:column;justify-content:flex-end;
+  padding:0 12px 8px;
+  border-right:1px solid var(--border);
+  background:var(--surface);
+  height:var(--header-h)
+}
+.sb-search{border:1px solid var(--border);border-radius:5px;padding:5px 9px;font-size:11px;width:100%;background:var(--bg);font-family:var(--font)}
+.sb-search:focus{outline:none;border-color:var(--accent)}
+
+/* En-tête Gantt (mois + semaines + gel) dans la heads-row */
+.g-head-inner{
+  flex:1;overflow:hidden;
+  background:var(--surface);
+  height:var(--header-h)
+}
+.g-head-scroll{
+  /* On le synchronisera en JS avec le scroll horizontal du corps */
+  overflow:hidden;
+  width:100%;height:100%
+}
+
+/* Zone de scroll principale — UNE SEULE pour sidebar + gantt */
+.scroll-host{
+  flex:1;display:flex;overflow:auto;
+  position:relative
+}
+.scroll-host::-webkit-scrollbar{height:6px;width:6px}
+.scroll-host::-webkit-scrollbar-thumb{background:#ccc;border-radius:3px}
+.scroll-host::-webkit-scrollbar-corner{background:transparent}
+
+/* Sidebar gauche dans le scroll-host (scroll vertical suivi automatiquement) */
+.sidebar-col{
+  width:var(--sidebar-w);flex-shrink:0;
+  background:var(--surface);
+  border-right:1px solid var(--border);
+  position:sticky;left:0;z-index:10;
+  /* Pas de overflow ici — le scroll vertical vient du scroll-host */
+}
+
+/* SIDEBAR ROWS */
+.cat-row{height:30px;display:flex;align-items:center;padding:0 12px;background:#f0f4f7;border-bottom:1px solid var(--border-light);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:var(--text-mid);cursor:pointer;gap:6px;user-select:none}
+.cat-row:hover{background:#e8ecf0}
+.chevron{font-size:9px;color:var(--text-soft);transition:transform .18s;display:inline-block}
+.chevron.open{transform:rotate(90deg)}
+.leg-row-sb{height:var(--row-h);display:flex;align-items:center;padding:0 12px;border-bottom:1px solid var(--border-light);cursor:pointer;transition:background .1s;gap:7px}
+.leg-row-sb:hover{background:#f5f8fa}
+.leg-row-sb.sel{background:var(--accent-light);border-left:3px solid var(--accent)}
+.leg-em{font-size:15px;flex-shrink:0}
+.leg-nm{font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.leg-sb{font-size:9px;color:var(--text-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Gantt body dans le scroll-host */
+.gantt-col{
+  flex:1;
+  min-width:calc(52 * var(--week-w));
+  position:relative
+}
+.gtable{min-width:calc(52 * var(--week-w));width:calc(52 * var(--week-w));position:relative}
+
+/* GANTT HEADER (dans heads-row, scroll horizontal synchronisé) */
+.g-head{height:var(--header-h);background:var(--surface)}
+.g-months{height:34px;display:flex;background:#f7f9fb;border-bottom:1px solid var(--border-light)}
+.g-month{display:flex;align-items:center;justify-content:center;border-right:1px solid var(--border);font-size:10px;font-weight:700;color:var(--text-mid);flex-shrink:0;height:100%;letter-spacing:.2px}
+.g-weeks{height:26px;display:flex}
+.g-week{width:var(--week-w);flex-shrink:0;text-align:center;font-size:9px;color:var(--text-soft);border-right:1px solid var(--border-light);height:100%;display:flex;align-items:center;justify-content:center}
+.g-week.cur{background:rgba(46,125,82,.1);color:var(--accent);font-weight:700}
+.g-week.gel{background:rgba(221,238,248,.5)}
+.gel-band{height:28px;display:flex;border-bottom:1px solid var(--border-light)}
+.gel-cell{width:var(--week-w);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px}
+.gel-cell.gel{background:var(--gel-bg);color:var(--gel-icon)}
+/* GANTT BODY */
+.g-cat{height:30px;background:#f0f4f7;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 10px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:var(--text-soft)}
+.g-row{height:var(--row-h);position:relative;border-bottom:1px solid var(--border-light);cursor:pointer;transition:background .1s}
+.g-row:hover{background:#f5f9f6}
+.g-row.sel{background:rgba(46,125,82,.04)}
+.g-row-bg{position:absolute;inset:0;display:flex;pointer-events:none}
+.g-col{width:var(--week-w);flex-shrink:0;height:100%;border-right:1px solid var(--border-light)}
+.g-col.gel{background:var(--gel-bg)}
+.g-col.cur{background:rgba(46,125,82,.06)}
+.g-col.mf{border-right:1px solid var(--border)}
+/* BARRES */
+.gbar{position:absolute;top:50%;transform:translateY(-50%);border-radius:3px;height:14px;pointer-events:none}
+.gbar.semis{background:var(--semis);height:7px;top:calc(50% - 5px)}
+.gbar.plant{background:var(--plantation)}
+.gbar.rec{background:linear-gradient(90deg,#7a1510,var(--recolte),#e55)}
+.gbar.a-semis{background:var(--abri);height:7px;top:calc(50% - 5px);opacity:.6}
+.gbar.a-plant{background:var(--abri);opacity:.55}
+.gbar.a-rec{background:#9b59b6;opacity:.5}
+/* Jalons */
+.jal{position:absolute;top:50%;transform:translateY(-50%);background:#fff;border-radius:8px;padding:0 4px;font-size:8px;font-weight:700;white-space:nowrap;z-index:5;line-height:14px;height:14px;pointer-events:none}
+.jal.st{border:1.5px solid var(--plantation);color:var(--plantation)}
+.jal.en{border:1.5px solid var(--recolte);color:var(--recolte)}
+/* Ligne courante */
+.cur-line{position:absolute;top:0;bottom:0;width:2px;background:rgba(46,125,82,.45);z-index:10;pointer-events:none}
+
+/* ── PANNEAU DÉTAIL — OVERLAY PAR-DESSUS ── */
+.dpanel{
+  position:fixed;right:0;top:50px;bottom:0;
+  width:min(420px, 96vw);
+  background:#fff;
+  border-left:1px solid var(--border);
+  box-shadow:-6px 0 28px rgba(0,0,0,.15);
+  display:none;flex-direction:column;
+  z-index:200;overflow:hidden;
+  transform:translateX(100%);
+  transition:transform .22s cubic-bezier(.4,0,.2,1)
+}
+.dpanel.open{display:flex;transform:translateX(0)}
+/* Backdrop semi-transparent */
+.dp-backdrop{
+  position:fixed;inset:0;
+  background:rgba(26,35,50,.18);
+  z-index:199;
+  display:none;
+  backdrop-filter:blur(1px)
+}
+.dp-backdrop.show{display:block}
+
+.dhead{background:#1a2332;color:#fff;padding:16px 18px 12px;flex-shrink:0}
+.dhead-top{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}
+.d-em{font-size:28px;line-height:1}
+.d-title h2{font-family:'Playfair Display',serif;font-size:19px;font-weight:600;line-height:1.2}
+.d-title .fam{font-size:10px;color:#8ab;margin-top:2px;font-style:italic}
+.d-close{background:rgba(255,255,255,.15);border:none;color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.d-close:hover{background:rgba(255,255,255,.28)}
+.d-badges{display:flex;gap:5px;flex-wrap:wrap}
+.dbadge{background:rgba(93,168,210,.2);color:#8de;border:1px solid rgba(93,168,210,.3);border-radius:9px;padding:2px 7px;font-size:9px;font-weight:700}
+/* ONGLETS */
+.dtabs{display:flex;border-bottom:1px solid var(--border);background:#f7f9fb;flex-shrink:0}
+.dtab{flex:1;padding:8px 0;font-size:10px;font-weight:700;text-align:center;border:none;background:transparent;cursor:pointer;color:var(--text-soft);border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .12s}
+.dtab.active{color:var(--accent);border-bottom-color:var(--accent);background:#fff}
+.dpane{display:none;padding:14px 16px;overflow-y:auto;flex:1}
+.dpane.active{display:block}
+.dpane::-webkit-scrollbar{width:4px}
+.dpane::-webkit-scrollbar-thumb{background:#ccc;border-radius:2px}
+.dsec{margin-bottom:16px}
+.dsec h4{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:var(--text-soft);margin-bottom:7px;padding-bottom:4px;border-bottom:1px solid var(--border-light)}
+
+/* ── WELCOME ── */
+.welcome{padding:40px 20px;text-align:center;max-width:520px;margin:30px auto}
+.welcome h2{font-family:'Playfair Display',serif;font-size:22px;margin-bottom:10px}
+.welcome p{color:var(--text-mid);line-height:1.7;margin-bottom:8px;font-size:13px}
+.w-hint{background:var(--accent-light);color:var(--accent);padding:9px 16px;border-radius:7px;display:inline-block;font-size:12px;font-weight:700;margin-top:6px}
+
+/* ── RESPONSIVE MOBILE ── */
+@media (max-width: 700px) {
+  :root {
+    --sidebar-w: 0px;   /* masquée par défaut */
+    --row-h: 36px;
+    --week-w: 18px;
+    --header-h: 72px;
+  }
+  /* TopBar compacte */
+  .topbar{height:auto;min-height:46px;flex-wrap:wrap;padding:6px 10px;gap:8px}
+  .logo{font-size:14px}
+  .sep{display:none}
+  .cp-in{width:68px}
+  .chips{overflow-x:auto;gap:4px}
+  .tb-right{display:none}
+  /* Legbar masquée sur mobile */
+  .legbar{display:none}
+  /* Sidebar masquée par défaut, slide-in en overlay via .mob-sb-open */
+  .sidebar-col{
+    position:fixed;left:0;top:0;bottom:0;
+    width:240px;z-index:300;
+    background:var(--surface);
+    border-right:1px solid var(--border);
+    transform:translateX(-100%);
+    transition:transform .22s cubic-bezier(.4,0,.2,1);
+    box-shadow:4px 0 20px rgba(0,0,0,.15)
+  }
+  .sidebar-col.mob-open{transform:translateX(0)}
+  /* Bouton hamburger visible sur mobile */
+  .mob-sb-btn{
+    display:flex;align-items:center;justify-content:center;
+    width:34px;height:34px;border-radius:6px;
+    background:var(--accent-light);border:1px solid #b8dfc8;
+    cursor:pointer;font-size:16px;flex-shrink:0;color:var(--accent)
+  }
+  /* Heads-row sans sidebar (header gantt plein largeur) */
+  .heads-row .sb-head{width:0;overflow:hidden;padding:0;border:none}
+  /* Panneau détail plein écran bas sur mobile */
+  .dpanel{
+    top:auto;bottom:0;
+    width:100%;
+    height:75vh;
+    border-left:none;
+    border-top:2px solid var(--accent);
+    transform:translateY(100%);
+  }
+  .dpanel.open{transform:translateY(0)}
+  /* Backdrop mobile */
+  .dp-backdrop{top:0}
+  /* Sidebar backdrop */
+  .mob-sb-backdrop{
+    position:fixed;inset:0;background:rgba(26,35,50,.25);
+    z-index:299;display:none
+  }
+  .mob-sb-backdrop.show{display:block}
+}
+@media (min-width: 701px) {
+  .mob-sb-btn{display:none}
+  .mob-sb-backdrop{display:none !important}
+}
+/* Mini gantt */
+.mini-g{background:#f7f9fb;border-radius:5px;padding:9px;margin-bottom:12px;overflow-x:auto}
+.mini-ms{display:flex;margin-bottom:3px}
+.mini-m{font-size:8px;font-weight:700;color:var(--text-soft);text-align:center;text-transform:uppercase}
+.mini-bars{position:relative;height:52px}
+.mbar{position:absolute;border-radius:2px;height:8px}
+.mbar.semis{background:var(--semis);top:3px}
+.mbar.plant{background:var(--plantation);top:15px}
+.mbar.rec{background:var(--recolte);top:28px;height:11px}
+.mbar.a-semis{background:var(--abri);top:3px;opacity:.6}
+.mbar.a-plant{background:var(--abri);top:15px;opacity:.55}
+.mbar.a-rec{background:#9b59b6;top:28px;height:11px;opacity:.5}
+.mbar.gel{background:var(--gel-bg);border:1px solid #b8d4e8;top:42px;height:7px}
+.mini-leg{display:flex;gap:9px;margin-top:6px;flex-wrap:wrap}
+.mleg-i{display:flex;align-items:center;gap:3px;font-size:9px;color:var(--text-soft)}
+.mleg-d{width:9px;height:6px;border-radius:1px}
+/* Data cards */
+.dcards{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:9px}
+.dcard{background:var(--bg);border-radius:5px;padding:7px 9px;border-left:3px solid #ddd}
+.dcard.n{border-color:#5aaa5a}.dcard.p{border-color:#e8a030}.dcard.k{border-color:#d04040}.dcard.eau{border-color:#4a90b8}
+.dlbl{font-size:9px;font-weight:700;text-transform:uppercase;color:var(--text-soft);letter-spacing:.4px}
+.dval{font-size:14px;font-weight:700;color:var(--text);margin-top:1px}
+.dunit{font-size:9px;font-weight:400;color:var(--text-mid)}
+.note{background:#fffbf0;border-left:3px solid #f4c842;border-radius:0 4px 4px 0;padding:6px 9px;font-size:11px;color:#6a5a20;margin-bottom:6px;line-height:1.5}
+.warn{background:#fff5f4;border-left:3px solid #e55;border-radius:0 4px 4px 0;padding:6px 9px;font-size:11px;color:#8a2020;margin-bottom:6px;line-height:1.5}
+.info{background:#f0f8ff;border-left:3px solid #4a90b8;border-radius:0 4px 4px 0;padding:6px 9px;font-size:11px;color:#1a4060;margin-bottom:6px;line-height:1.5}
+.gnote{background:#f0faf4;border-left:3px solid var(--accent);border-radius:0 4px 4px 0;padding:6px 9px;font-size:11px;color:#1a4a30;margin-bottom:6px;line-height:1.5}
+/* Gauge */
+.g-wrap{display:flex;align-items:center;gap:11px;margin-bottom:9px}
+.gauge{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0}
+.g-pct{font-size:16px;font-weight:700;line-height:1;text-align:center}
+.g-lbl{font-size:8px;text-align:center;opacity:.85}
+.g-info h5{font-size:11px;font-weight:700;color:var(--text);margin-bottom:2px}
+.g-info p{font-size:10px;color:var(--text-mid);line-height:1.5}
+.stress-tr{height:6px;border-radius:3px;background:linear-gradient(to right,#e55 0%,#f4c842 45%,#4caf50 70%,#4a90b8 100%);margin:5px 0 2px;position:relative}
+.stress-pin{position:absolute;top:-4px;width:12px;height:12px;background:#fff;border:2px solid #333;border-radius:50%;transform:translateX(-50%)}
+.stress-lbls{display:flex;justify-content:space-between;font-size:9px;color:var(--text-soft);margin-bottom:9px}
+/* MO barre */
+.mo-bar{height:8px;border-radius:4px;background:linear-gradient(to right,#c8f5c8,#2e7d52,#1a3d28);margin:5px 0 3px;position:relative}
+.mo-range{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.4);border:2px solid rgba(255,255,255,.85);border-radius:4px}
+.mo-lbl{font-size:10px;color:var(--accent);font-weight:700}
+.cv-tag{display:inline-block;background:#e8f5ee;border:1px solid #a8d8ba;color:#1a5c30;border-radius:11px;padding:2px 8px;font-size:10px;margin:2px}
+/* Variétés */
+.var-list{list-style:none}
+.var-item{padding:6px 9px;margin-bottom:4px;background:var(--bg);border-radius:5px;border:1px solid var(--border-light)}
+.var-name{font-weight:700;font-size:11px;display:flex;align-items:center;gap:4px}
+.var-type{font-size:10px;color:var(--text-soft);margin-top:1px}
+.var-note{font-size:10px;font-style:italic;color:var(--text-mid);margin-top:1px}
+.ab-badge{background:#d4f0d4;color:#2a7a2a;border-radius:3px;padding:1px 4px;font-size:8px;font-weight:700}
+.star{color:#f4c842}
+/* Maladies */
+.dis-list{list-style:none}
+.dis-list li{padding:4px 0 4px 16px;position:relative;font-size:11px;color:var(--text-mid);border-bottom:1px solid var(--border-light)}
+.dis-list li::before{content:'⚠';position:absolute;left:0;font-size:9px;color:#e8a030}
+.sci{display:inline-block;background:#e8eaf6;border:1px solid #9fa8da;color:#3949ab;border-radius:3px;padding:1px 4px;font-size:9px;font-weight:700;margin:0 1px;cursor:help}
+.dfooter{padding:7px 16px;border-top:1px solid var(--border);font-size:9px;color:var(--text-soft);background:#fafafa;flex-shrink:0;font-style:italic}
+/* Welcome */
+.welcome{padding:40px;text-align:center;max-width:560px;margin:40px auto}
+.welcome h2{font-family:'Playfair Display',serif;font-size:24px;margin-bottom:10px}
+.welcome p{color:var(--text-mid);line-height:1.7;margin-bottom:8px;font-size:13px}
+.w-hint{background:var(--accent-light);color:var(--accent);padding:9px 16px;border-radius:7px;display:inline-block;font-size:12px;font-weight:700;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="mob-sb-btn" onclick="toggleMobSb()" title="Cultures">☰</span>
+  <div class="logo">Calendrier <em>Maraîcher</em></div>
+  <div class="sep"></div>
+  <div class="cp-wrap">
+    <label>📍 Code postal :</label>
+    <input class="cp-in" id="cpIn" type="text" maxlength="5" placeholder="83143">
+    <button class="btn-loc" onclick="go()">Localiser</button>
+  </div>
+  <div class="zone-pill" id="zonePill"></div>
+  <div class="sep"></div>
+  <div class="chips" id="modeChips">
+    <span class="chip active" onclick="setMode('plein_champ',this)">🌞 Plein champ</span>
+    <span class="chip" onclick="setMode('abri_froid',this)">🏗 Tunnel froid</span>
+    <span class="chip" onclick="setMode('serre_non_chauffee',this)">🪟 Serre</span>
+    <span class="chip" onclick="setMode('abri_chauffe',this)">🔥 Abri chauffé</span>
+  </div>
+  <div class="tb-right"><div class="saison-tag">Saison 2026</div></div>
+</div>
+
+<div class="legbar">
+  <div class="leg-i"><div class="leg-d" style="background:var(--gel-bg);border:1px solid var(--gel-icon)"></div>Période de gel</div>
+  <div class="leg-i"><div class="leg-d" style="background:var(--semis)"></div>Semis</div>
+  <div class="leg-i"><div class="leg-d" style="background:var(--plantation)"></div>Plantation</div>
+  <div class="leg-i"><div class="leg-d" style="background:var(--recolte)"></div>Récolte</div>
+  <div class="leg-i"><div class="leg-d" style="background:var(--abri);opacity:.7"></div>Abri</div>
+  <div style="margin-left:auto;font-size:10px;color:var(--text-soft)">← Clic sur une culture → fiche détaillée</div>
+</div>
+
+<div class="main-wrap">
+  <!-- ── HEADS ROW (headers sticky) ── -->
+  <div class="heads-row" id="headsRow">
+    <!-- Header sidebar gauche -->
+    <div class="sb-head">
+      <input class="sb-search" id="sbSearch" type="text" placeholder="Rechercher..." oninput="filterQ(this.value)">
+    </div>
+    <!-- Header Gantt (mois + semaines + gel) — scroll horizontal synchronisé -->
+    <div style="flex:1;overflow:hidden" id="gHeadWrap">
+      <div id="gHead" style="width:calc(52 * var(--week-w))"></div>
+    </div>
+  </div>
+
+  <!-- ── SCROLL HOST unique (scroll vertical ET horizontal) ── -->
+  <div class="scroll-host" id="scrollHost">
+    <!-- Sidebar gauche sticky-left -->
+    <div class="sidebar-col" id="sidebarCol">
+      <div id="sbBody"></div>
+    </div>
+    <!-- Gantt body -->
+    <div class="gantt-col">
+      <div class="welcome" id="welcomeMsg">
+        <h2>Bienvenue dans le Calendrier Maraîcher</h2>
+        <p>Entrez votre code postal pour adapter tous les calendriers à votre zone climatique (France métropolitaine).</p>
+        <p>Cliquez sur une culture → fiche détaillée : eau, sol vivant, fumure, variétés, maladies.</p>
+        <div class="w-hint">📍 Tapez votre code postal et cliquez Localiser</div>
+      </div>
+      <div id="gtable" style="display:none;width:calc(52 * var(--week-w));position:relative"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Backdrop panneau détail -->
+<div class="dp-backdrop" id="dpBackdrop" onclick="closeD()"></div>
+<!-- Backdrop sidebar mobile -->
+<div class="mob-sb-backdrop" id="mobSbBackdrop" onclick="closeMobSb()"></div>
+
+<!-- PANNEAU DÉTAIL OVERLAY -->
+<div class="dpanel" id="dpanel"><div id="dpInner"></div></div>
+
+<script>
+// ─── DONNÉES ───────────────────────────────────────────
+const YEAR=2026;
+const ML=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const MW=[4,4,5,4,4,5,4,4,5,4,4,4];
+const MD=[1,5,9,14,18,22,27,31,35,40,44,48];
+// WW supprimé — utiliser getWW() pour obtenir la largeur responsive
+
+const ZONES={
+  med_littoral:{label:"Méditerranéen littoral",d:-1,gel:[1,2,3,4,5,6,7,8,9,48,49,50,51,52]},
+  med_plaine:{label:"Provence plaine",d:0,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,45,46,47,48,49,50,51,52]},
+  med_interieur:{label:"Méditerranéen intérieur",d:2,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,43,44,45,46,47,48,49,50,51,52]},
+  sudouest_aquitain:{label:"Sud-Ouest Aquitaine",d:0,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,45,46,47,48,49,50,51,52]},
+  vallee_rhone:{label:"Vallée du Rhône",d:2,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,43,44,45,46,47,48,49,50,51,52]},
+  oceaniqe_atlantique:{label:"Océanique Atlantique",d:2,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,44,45,46,47,48,49,50,51,52]},
+  semi_oceaniqe_centre:{label:"Centre / Île-de-France",d:4,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,43,44,45,46,47,48,49,50,51,52]},
+  continental_est:{label:"Continental Est",d:5,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,42,43,44,45,46,47,48,49,50,51,52]},
+  montagnard:{label:"Montagnard",d:7,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,39,40,41,42,43,44,45,46,47,48,49,50,51,52]},
+  transition_sudouest_montagne:{label:"Transition SW/Montagne",d:4,gel:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,43,44,45,46,47,48,49,50,51,52]}
+};
+
+const DZ={"01":"vallee_rhone","02":"semi_oceaniqe_centre","03":"semi_oceaniqe_centre","04":"med_interieur","05":"med_interieur","06":"med_littoral","07":"med_interieur","08":"continental_est","09":"transition_sudouest_montagne","10":"semi_oceaniqe_centre","11":"med_plaine","12":"transition_sudouest_montagne","13":"med_littoral","14":"oceaniqe_atlantique","15":"transition_sudouest_montagne","16":"oceaniqe_atlantique","17":"oceaniqe_atlantique","18":"semi_oceaniqe_centre","19":"transition_sudouest_montagne","20":"med_littoral","21":"continental_est","22":"oceaniqe_atlantique","23":"transition_sudouest_montagne","24":"sudouest_aquitain","25":"continental_est","26":"vallee_rhone","27":"semi_oceaniqe_centre","28":"semi_oceaniqe_centre","29":"oceaniqe_atlantique","2A":"med_littoral","2B":"med_littoral","30":"med_plaine","31":"sudouest_aquitain","32":"sudouest_aquitain","33":"sudouest_aquitain","34":"med_littoral","35":"oceaniqe_atlantique","36":"semi_oceaniqe_centre","37":"oceaniqe_atlantique","38":"vallee_rhone","39":"continental_est","40":"sudouest_aquitain","41":"semi_oceaniqe_centre","42":"vallee_rhone","43":"transition_sudouest_montagne","44":"oceaniqe_atlantique","45":"semi_oceaniqe_centre","46":"transition_sudouest_montagne","47":"sudouest_aquitain","48":"transition_sudouest_montagne","49":"oceaniqe_atlantique","50":"oceaniqe_atlantique","51":"semi_oceaniqe_centre","52":"continental_est","53":"oceaniqe_atlantique","54":"continental_est","55":"continental_est","56":"oceaniqe_atlantique","57":"continental_est","58":"semi_oceaniqe_centre","59":"semi_oceaniqe_centre","60":"semi_oceaniqe_centre","61":"oceaniqe_atlantique","62":"semi_oceaniqe_centre","63":"transition_sudouest_montagne","64":"sudouest_aquitain","65":"sudouest_aquitain","66":"med_littoral","67":"continental_est","68":"continental_est","69":"vallee_rhone","70":"continental_est","71":"vallee_rhone","72":"oceaniqe_atlantique","73":"vallee_rhone","74":"vallee_rhone","75":"semi_oceaniqe_centre","76":"oceaniqe_atlantique","77":"semi_oceaniqe_centre","78":"semi_oceaniqe_centre","79":"oceaniqe_atlantique","80":"semi_oceaniqe_centre","81":"sudouest_aquitain","82":"sudouest_aquitain","83":"med_plaine","84":"med_plaine","85":"oceaniqe_atlantique","86":"oceaniqe_atlantique","87":"transition_sudouest_montagne","88":"continental_est","89":"semi_oceaniqe_centre","90":"continental_est","91":"semi_oceaniqe_centre","92":"semi_oceaniqe_centre","93":"semi_oceaniqe_centre","94":"semi_oceaniqe_centre","95":"semi_oceaniqe_centre"};
+
+const CATS=[
+  {id:'solanacees',label:'Solanacées',icon:'🍅',ids:['tomate','poivron','aubergine','pomme_de_terre']},
+  {id:'cucurbitacees',label:'Cucurbitacées',icon:'🥒',ids:['courgette','concombre','melon','courgette_ronde']},
+  {id:'legumineuses',label:'Légumineuses',icon:'🫘',ids:['haricot_vert','pois','feve']},
+  {id:'feuilles',label:'Salades & Feuilles',icon:'🥬',ids:['laitue','epinard','mache']},
+  {id:'racines',label:'Racines',icon:'🥕',ids:['carotte','betterave','radis','panais','navet']},
+  {id:'brassicacees',label:'Brassicacées',icon:'🥦',ids:['chou_fleur','brocoli','chou_rave']},
+  {id:'alliacees',label:'Alliacées',icon:'🧅',ids:['poireau','oignon','ail']},
+  {id:'aromates',label:'Aromates & Divers',icon:'🌿',ids:['basilic','persil','coriandre','fenouil','celeri_branche','artichaut']}
+];
+
+const LL=[
+  {id:'tomate',nom:'Tomates',em:'🍅',fam:'Solanacées',gel:'Très sensible (0°C)',p:{plein_champ:{semis:[7,10],plantation:[18,20],recolte:[28,43]},abri_froid:{semis:[3,7],plantation:[12,15],recolte:[22,42]},serre_non_chauffee:{semis:[2,6],plantation:[11,14],recolte:[21,42]},abri_chauffe:{semis:[1,3],plantation:[8,11],recolte:[18,44]}},
+   vars:[{n:'UPPER',t:'Ronde rouge vrac',ab:false,ok:true,note:'Référence pro'},{n:'CLIMBERLEY',t:'Ronde grappe',ab:false,ok:true,note:'Qualité, bonne tenue'},{n:'KALIXO',t:'Ronde grappe',ab:true,ok:true,note:'Disponible AB'},{n:'TRIBECA',t:'Déterminée PC',ab:false,ok:true,note:'Port déterminé'},{n:'GALADIANT',t:'Tol. TSWV+Mildiou',ab:false,ok:true,note:'Si pression virale'},{n:'DIAMANDIA',t:'Cœur rouge allongé',ab:false,ok:true,note:'Diversification'},{n:'BUFFALOSTEAK',t:'Côtelée rouge',ab:false,ok:true,note:'Gros calibre'},{n:'DELISUN',t:'Côtelée jaune',ab:false,ok:true,note:'Diversification'},{n:'MARNOUAR',t:'Côtelée noire',ab:true,ok:true,note:'Niche premium'},{n:'BELLANDINE',t:'Cornue',ab:false,ok:true,note:'Référence cornue'}],
+   mal:['TSWV — Tache bronzée (thrips)','TYLCV — Jaunissement enroulant (aleurodes)','Mildiou — Phytophthora infestans','Nématodes — greffage recommandé','Cladosporiose (abri)','Botrytis','Acariens (mistral)'],
+   eau:{mm:[400,600],Kc:1.15,met:'Goutte-à-goutte',crit:'Floraison + grossissement fruits',sp:null},
+   fum:{N:[150,250],P:[80,120],K:[250,400],Ca:[100,150],org:'20–40 t/ha compost fond',note:'Très exigeant K (N:K=1:1.5). Ca critique anti cul-noir.'},
+   sv:{mo:[2.5,4.0],eff:'+8–12% rendement par +1% MO [S1]',cov:['Seigle+vesce (avant plant.)','Phacélie (interculture)'],pgpm:'+18% rendement avec mycorhizes+PGPM [S6]',nt:'Bénéfique sous abri — +32% biomasse microbienne [S4]'},
+   def:{s:75,note:'<10% perte si 75% ETc hors floraison. +25% productivité eau à 65% ETc',st:['Floraison','Nouaison','Grossissement']},src:['APREL 2025','FAO-56','COMIFER','CA83']},
+
+  {id:'poivron',nom:'Poivron / Piment',em:'🫑',fam:'Solanacées',gel:'Très sensible',p:{plein_champ:{semis:[5,9],plantation:[19,21],recolte:[30,43]},abri_froid:{semis:[2,6],plantation:[13,16],recolte:[24,43]}},
+   vars:[{n:'Lamuyo types',t:'Blocky rouge/jaune',ab:false,note:'Standard marché'},{n:'YOLO WONDER',t:'Blocky rouge',ab:true,note:'Circuits courts'},{n:'CORNO DI TORO',t:'Piment doux allongé',ab:true,note:'Marchés Sud'}],
+   mal:['TSWV','Phytophthora capsici (excès eau)','Verticilliose','Pucerons (virus)'],
+   eau:{mm:[350,500],Kc:1.05,met:'Goutte-à-goutte',crit:'Floraison (chute fleurs)',sp:null},
+   fum:{N:[120,200],P:[70,100],K:[200,300],Ca:[80,120],org:'20–30 t/ha compost',note:''},
+   sv:{mo:[2.0,3.5],cov:['Trèfle blanc (inter-rang)','Moutarde (précédent)'],pgpm:'Mycorhizes réduisent stress hydrique [S6]'},
+   def:{s:70,note:'<10% perte à 70% ETc hors floraison',st:['Floraison','Grossissement']},src:['COMIFER','CTIFL']},
+
+  {id:'aubergine',nom:'Aubergine',em:'🍆',fam:'Solanacées',gel:'Très sensible',p:{plein_champ:{semis:[6,10],plantation:[19,22],recolte:[30,42]},abri_froid:{semis:[3,7],plantation:[14,17],recolte:[24,43]}},
+   vars:[{n:'BONICA',t:'Ovale violette',ab:false,note:'Référence pro'},{n:'DIAMOND',t:'Longue violette',ab:false,note:'Bonne vigueur'},{n:'VIOLETTE DE FLORENCE',t:'Ronde violette',ab:true,note:'Marchés'},{n:'BLANCHE DE TOULOUSE',t:'Blanche',ab:true,note:'Spécialité'}],
+   mal:['Verticilliose (greffage si sol épuisé)','Doryphore','Acariens','Botrytis (abri)'],
+   eau:{mm:[400,550],Kc:1.05,met:'Goutte-à-goutte',crit:'Floraison et grossissement',sp:null},
+   fum:{N:[130,200],P:[70,100],K:[200,300],org:'20–35 t/ha fumier composté',note:'pH 5.5–6.8'},
+   sv:{mo:[2.0,3.5],cov:['Seigle (précédent hivernal)','Phacélie']},
+   def:{s:70,note:'<10% perte à 70% ETc',st:['Floraison','Grossissement']},src:['GRAB/ITAB','COMIFER']},
+
+  {id:'pomme_de_terre',nom:'Pomme de terre',em:'🥔',fam:'Solanacées',gel:'Sensible (plants)',p:{plein_champ:{plantation:[9,15],recolte:[22,38]}},
+   vars:[{n:'CHARLOTTE',t:'Chair ferme',ab:false,note:'Standard marché'},{n:'RATTE DU TOUQUET',t:'Petite noix',ab:false,note:'Premium restauration'},{n:'SIRTEMA',t:'Primeur jaune',ab:false,note:'Précocité S22–S25'}],
+   mal:['Mildiou — Phytophthora infestans','Alternariose','Doryphore','Rhizoctone noir','Gale commune','Rotation 4 ans'],
+   eau:{mm:[300,500],Kc:1.15,met:'Aspersion ou goutte-à-goutte',crit:'Tubérisation + grossissement',sp:'Arrêter 2 sem. avant récolte'},
+   fum:{N:[100,180],P:[80,130],K:[200,300],org:'20–40 t/ha fumier automne N-1',note:'pH 5.5–6.5 réduit gale'},
+   sv:{mo:[2.0,3.5],cov:['Moutarde (précédent rapide)','Phacélie+avoine'],nt:'TCS déconseillé — culture à buttes [S4]',eff:'pH bas + MO élevée inhibe gale Streptomyces scabies [S4]'},
+   def:{s:70,note:'Arrêt 2 sem. avant récolte améliore peau et conservation',st:['Tubérisation','Grossissement']},src:['COMIFER','CTIFL']},
+
+  {id:'courgette',nom:'Courgette',em:'🥗',fam:'Cucurbitacées',gel:'Très sensible',p:{plein_champ:{semis:[13,17],plantation:[17,21],recolte:[22,41]},abri_froid:{semis:[7,11],plantation:[12,14],recolte:[17,40]}},
+   vars:[{n:'DIAMANT',t:'Verte foncée',ab:false,note:'Productivité élevée'},{n:'PARTHENON',t:'Verte mi-foncée',ab:false,note:'Résistance oïdium'},{n:'YELLOWFIN',t:'Jaune',ab:false,note:'Diversification'},{n:'RONDE DE NICE',t:'Ronde verte',ab:true,note:'Circuits courts'}],
+   mal:['Oïdium — Podosphaera xanthii','Mildiou cucurbitacées','Pucerons (CMV)','Botrytis (abri)'],
+   eau:{mm:[300,450],Kc:1.0,met:'Goutte-à-goutte ou aspersion matin',crit:'Floraison femelle + grossissement',sp:null},
+   fum:{N:[100,160],P:[60,100],K:[150,250],org:'30–50 t/ha fumier/compost',note:''},
+   sv:{mo:[2.5,4.5],eff:'Très répondeuse à la MO [S1]',cov:['Trèfle incarnat (précédent)','Phacélie+vesce']},
+   def:{s:75,note:'<10% perte à 75% ETc',st:['Floraison','Grossissement']},src:['COMIFER','AgroBio Bretagne']},
+
+  {id:'concombre',nom:'Concombre',em:'🥒',fam:'Cucurbitacées',gel:'Très sensible',p:{plein_champ:{semis:[14,18],plantation:[18,22],recolte:[23,40]},abri_froid:{semis:[8,13],plantation:[13,17],recolte:[18,40]}},
+   vars:[{n:'MARKETMORE',t:'Long vert PC',ab:true,note:'Résistance CMV/Cla'},{n:'BELLA',t:'Mini-concombre',ab:false,note:'Valeur ajoutée'},{n:'DELISTAR',t:'Long vert parthenocarpe',ab:false,note:'Abri sans pollinisation'}],
+   mal:['Oïdium','Mildiou cucurbitacées','Pucerons','Botrytis (abri)'],
+   eau:{mm:[300,500],Kc:1.0,met:'Goutte-à-goutte impératif',crit:'Floraison + grossissement',sp:'Stress hydrique = amertume des fruits'},
+   fum:{N:[120,180],P:[80,120],K:[150,250],org:'30–50 t/ha',note:''},
+   sv:{mo:[2.5,4.0],cov:['Phacélie','Seigle+vesce']},
+   def:{s:70,note:'Très sensible — stress → amertume des fruits',st:['Toute la culture']},src:['JardinProvence','COMIFER']},
+
+  {id:'melon',nom:'Melon',em:'🍈',fam:'Cucurbitacées',gel:'Très sensible (sol >18°C)',p:{plein_champ:{semis:[14,17],plantation:[18,21],recolte:[26,38]},abri_froid:{semis:[9,13],plantation:[14,17],recolte:[22,36]}},
+   vars:[{n:'ANANAS DE GUADELOUPE',t:'Charentais',ab:true,note:'Circuit court arôme top'},{n:'ESCORIAL',t:'Charentais lisse',ab:false,note:'Bonne tenue'},{n:'DOUBLON',t:'Charentais brodé',ab:false,note:'Rendement et précocité'}],
+   mal:['Fusariose vasculaire (rotation 4 ans)','Oïdium','Mildiou','Pucerons (CMV)'],
+   eau:{mm:[300,450],Kc:1.05,met:'Goutte-à-goutte sous paillage',crit:'Nouaison + grossissement',sp:'ARRÊTER 2 sem. avant récolte — concentration Brix'},
+   fum:{N:[80,120],P:[60,100],K:[150,250],org:'20–40 t/ha compost fond',note:''},
+   sv:{mo:[2.0,3.5],cov:['Seigle (précédent hivernal)','Sarrasin (interculture)'],eff:'MO élevée inhibe Fusarium tellurique [S4]'},
+   def:{s:65,note:'Déficit contrôlé fin cycle → +Brix (sucres)',st:['Nouaison','Grossissement']},src:['CA83 Var','COMIFER']},
+
+  {id:'courgette_ronde',nom:'Potimarron / Courge',em:'🎃',fam:'Cucurbitacées',gel:'Très sensible',p:{plein_champ:{semis:[14,18],plantation:[18,22],recolte:[34,44]}},
+   vars:[{n:'POTIMARRON RED KURI',t:'Orange',ab:true,note:'Référence conservation'},{n:'BUTTERNUT WALTHAM',t:'Butternut',ab:false,note:'Commercial'},{n:'SPAGHETTI',t:'Spaghetti',ab:false,note:'Diversification'}],
+   mal:['Oïdium','Pucerons','CMV'],
+   eau:{mm:[350,500],Kc:1.0,met:'Goutte-à-goutte ou raies',crit:null,sp:null},
+   fum:{N:[80,150],P:[60,100],K:[150,250],org:'20–40 t/ha compost',note:''},
+   sv:{mo:[2.5,4.0],cov:['Seigle+vesce','Phacélie']},
+   def:{s:70,note:'Cycle 4 mois — maintenir humidité régulière',st:['Grossissement']},src:['COMIFER']},
+
+  {id:'haricot_vert',nom:'Haricot vert',em:'🫘',fam:'Légumineuses',gel:'Sensible',p:{plein_champ:{semis:[15,30],recolte:[22,40]},abri_froid:{semis:[11,16],recolte:[18,28]}},
+   vars:[{n:'MAXI',t:'Filet nain sans fil',ab:false,note:'Standard pro'},{n:'DOMINATOR',t:'Filet nain',ab:false,note:'Résistance anthracnose'},{n:'COBRA',t:'Grimpant mangetout',ab:false,note:'Production étalée'}],
+   mal:['Anthracnose — Colletotrichum','Grillure bactérienne','Bruchus'],
+   eau:{mm:[200,350],Kc:1.05,met:'Aspersion ou goutte-à-goutte',crit:'Floraison (chute gousses)',sp:null},
+   fum:{N:[30,80],P:[40,80],K:[80,150],note:'Légumineuse — apport N réduit'},
+   sv:{mo:[1.5,3.0],fix:'Rhizobium phaseoli fixe 40–80 kg N/ha — inoculer en AB [S6]',cov:['Avoine (précédent)','Phacélie']},
+   def:{s:70,note:'Floraison critique — chute gousses',st:['Floraison']},src:['COMIFER','GRAB/ITAB']},
+
+  {id:'pois',nom:'Pois mangetout',em:'🟢',fam:'Légumineuses',gel:'Résiste −3/−5°C',p:{plein_champ:{semis:[3,14],recolte:[16,26]},abri_froid:{semis:[44,52],recolte:[10,18]}},
+   vars:[{n:'SUGAR SNAP',t:'Mangetout rond',ab:false,note:'Valeur ajoutée'},{n:'CAROUBY DE MAUSSANE',t:'Mangetout plat',ab:true,note:'Variété provençale patrimoine'}],
+   mal:['Mildiou','Oïdium','Sitone (larves racines)'],
+   eau:{mm:[150,300],Kc:1.15,met:'Aspersion',crit:'Floraison + remplissage',sp:null},
+   fum:{N:[0,40],P:[40,70],K:[70,120],note:"Fixation symbiotique — pas ou peu d'azote"},
+   sv:{mo:[1.5,3.0],fix:'Fixe 40–100 kg N/ha — résidus enrichissent le suivant [S6]'},
+   def:{s:75,note:'Peu irrigué en Provence — pluies printanières suffisantes',st:['Floraison']},src:['COMIFER']},
+
+  {id:'feve',nom:'Fève',em:'🫘',fam:'Légumineuses',gel:'Très rustique (−8°C)',p:{plein_champ:{semis:[43,52],recolte:[17,24]}},
+   vars:[{n:'AQUADULCE CLAUDIA',t:'Grande fève',ab:false,note:'Rustique'},{n:'VROMIA',t:'Petite fève',ab:false,note:'Plus précoce'}],
+   mal:['Puceron noir — Aphis fabae','Botrytis','Rouille'],
+   eau:{mm:[200,400],Kc:1.15,met:'Peu irrigué (pluies hivernales Provence)',crit:'Floraison',sp:null},
+   fum:{N:[0,30],P:[30,60],K:[60,100],note:'Fixation N — semis automnal Provence'},
+   sv:{mo:[1.5,3.0],fix:'Fixe 100–200 kg N/ha — meilleur précédent légumineuse [S6]'},
+   def:{s:70,note:'Pluies hivernales généralement suffisantes',st:['Floraison']},src:['COMIFER','GRAB']},
+
+  {id:'laitue',nom:'Laitue',em:'🥬',fam:'Astéracées',gel:'Résiste −2/−3°C',p:{plein_champ:{semis:[5,40],plantation:[8,43],recolte:[14,52]},abri_froid:{semis:[44,6],plantation:[48,10],recolte:[1,16]}},
+   vars:[{n:'ROMAINE PARIS ISLAND',t:'Romaine',ab:true,note:'Robuste, chaleur tolérée'},{n:'BATAVIA REINE DES GLACES',t:'Batavia',ab:true,note:'Résiste chaleur'},{n:'FEUILLE DE CHENE ROUGE',t:'Feuille de chêne',ab:true,note:'Prisée marchés'},{n:'MERVEIL DES 4 SAISONS',t:'Pommée rouge',ab:true,note:'Circuits courts'}],
+   mal:['Botrytis (abri hivernal)','Mildiou laitue — Bremia','Pucerons','Montaison chaleur (>25°C)','Sclerotinia'],
+   eau:{mm:[100,200],Kc:1.0,met:'Aspersion matin ou goutte-à-goutte',crit:'Pommaison',sp:'Jamais détrempé — botrytis si feuillage mouillé la nuit'},
+   fum:{N:[60,120],P:[40,80],K:[80,150],org:'10–20 t/ha compost',note:'Calcium critique (tip-burn)'},
+   sv:{mo:[2.0,4.0],eff:'MO régule humidité — réduit tip-burn [S2]',cov:['Phacélie (cycle court)','Moutarde'],nt:'Réseau fongique stabilise N minéral [S4]'},
+   def:{s:80,note:'Déficit même modéré accélère montaison en été',st:['Pommaison']},src:['COMIFER','GRAB/ITAB']},
+
+  {id:'epinard',nom:'Épinard',em:'🌿',fam:'Chénopodiacées',gel:'Très rustique (−10°C)',p:{plein_champ:{semis:[5,44],recolte:[12,52]},abri_froid:{semis:[38,50],recolte:[1,14]}},
+   vars:[{n:'MONSTRUEUX DE VIROFLAY',t:'Grande feuille',ab:true,note:'Circuits courts'},{n:'MATADOR',t:'Semi-lisse',ab:false,note:'Standard pro'},{n:'SIGNALITA',t:'Baby leaf',ab:false,note:'4ème gamme'}],
+   mal:['Mildiou — Peronospora farinosa','Pucerons','Limaces'],
+   eau:{mm:[100,200],Kc:1.0,met:'Aspersion fine (levée) puis goutte-à-goutte',crit:'Levée (sol humide)',sp:null},
+   fum:{N:[80,150],P:[60,100],K:[100,180],note:'Forte exigence N. pH 6.5–7.5 — chauler si pH<6'},
+   sv:{mo:[2.0,3.5],cov:['Phacélie','Moutarde (précédent rapide)']},
+   def:{s:75,note:'Sol humide à la levée obligatoire',st:['Levée']},src:['COMIFER']},
+
+  {id:'mache',nom:'Mâche',em:'🥗',fam:'Valérianacées',gel:'Très rustique (−15°C)',p:{plein_champ:{semis:[33,44],recolte:[43,10]},abri_froid:{semis:[36,48],recolte:[48,12]}},
+   vars:[{n:'VERTE DE CAMBRAI',t:'Petite feuille ronde',ab:false,note:'Standard'},{n:'GRANDE GRAINE',t:'Grande feuille',ab:false,note:'Plus rapide'}],
+   mal:['Mildiou mâche','Pourriture pied','Limaces'],
+   eau:{mm:[80,150],Kc:0.9,met:'Aspersion légère à la levée',crit:null,sp:"Culture d'automne — pluies souvent suffisantes"},
+   fum:{N:[40,80],P:[30,60],K:[60,100],org:'10–15 t/ha compost',note:''},
+   sv:{mo:[1.5,3.0],cov:['Phacélie (été avant semis automne)']},
+   def:{s:80,note:"Tolérance élevée — culture d'automne",st:[]},src:['COMIFER']},
+
+  {id:'carotte',nom:'Carotte',em:'🥕',fam:'Apiacées',gel:'Résiste −3°C',p:{plein_champ:{semis:[5,34],recolte:[16,52]},abri_froid:{semis:[1,8],recolte:[14,24]}},
+   vars:[{n:'NANTES 2',t:'Nantaise cylindrique',ab:true,note:'Standard'},{n:'NAPOLI',t:'Nantaise précoce',ab:false,note:'Botte abri'},{n:'BOLERO',t:'Chantenay',ab:false,note:'Rusticité, stockage'},{n:'PURPLE HAZE',t:'Violette',ab:false,note:'Diversification'}],
+   mal:['Mouche de la carotte — Psila rosae','Alternaria','Rhizoctone'],
+   eau:{mm:[250,400],Kc:1.05,met:'Aspersion matin tous les 2j en été',crit:'Levée (3–4 sem. humide) + grossissement',sp:'Stress puis excès → éclatement racines'},
+   fum:{N:[60,100],P:[50,80],K:[100,180],org:'Compost mûr ou fumier N-1 (pas fumier frais)',note:''},
+   sv:{mo:[1.5,3.0],eff:'Fumier frais → racines fourchues. Compost mûr uniquement [S12]',cov:['Phacélie (précédent)'],nt:'TCS déconseillé 1ère année [S4]'},
+   def:{s:75,note:'Déficit grossissement → racines courtes et amères',st:['Levée (3–4 sem.)','Grossissement']},src:['GRAB','AgroBio Bretagne','COMIFER']},
+
+  {id:'betterave',nom:'Betterave',em:'🫐',fam:'Chénopodiacées',gel:'Résiste −5°C',p:{plein_champ:{semis:[7,36],recolte:[20,52]}},
+   vars:[{n:'DETROIT 2',t:'Ronde rouge',ab:true,note:'Circuit court'},{n:'CHIOGGIA',t:'Ronde bicolore',ab:false,note:'Restauration'},{n:'GOLDEN',t:'Jaune',ab:false,note:'Haute valeur'}],
+   mal:['Cercosporiose','Pucerons','Fonte de semis'],
+   eau:{mm:[250,400],Kc:1.05,met:'Aspersion ou goutte-à-goutte',crit:'Grossissement',sp:null},
+   fum:{N:[80,140],P:[60,100],K:[120,200],note:'Bore essentiel (pourriture cœur). pH 6.5–7.5'},
+   sv:{mo:[2.0,3.5],cov:['Phacélie','Trèfle de Perse']},
+   def:{s:70,note:'Grossissement critique',st:['Grossissement']},src:['COMIFER']},
+
+  {id:'radis',nom:'Radis',em:'🔴',fam:'Brassicacées',gel:'Résiste −3°C',p:{plein_champ:{semis:[5,44],recolte:[9,50]},abri_froid:{semis:[1,8],recolte:[7,16]}},
+   vars:[{n:'NATIONAL',t:'Rond rouge',ab:true,note:'Tous cycles'},{n:'FLAMBOYANT',t:'Demi-long rose',ab:false,note:'Croissance rapide'},{n:'BLACK SPANISH',t:"Radis d'hiver noir",ab:false,note:'Conservation'}],
+   mal:['Altise — Phyllotreta','Hernie des choux (rotation obligatoire)'],
+   eau:{mm:[50,100],Kc:0.9,met:'Aspersion régulière petites doses',crit:'Irrégularité → creux ou éclatement',sp:null},
+   fum:{N:[40,80],P:[30,60],K:[60,100],org:'Compost mûr léger — pas fumier frais',note:''},
+   sv:{mo:[1.5,3.0],eff:'Radis utilisé comme couvert structurant en interculture [S12]'},
+   def:{s:75,note:'Maintenir régularité',st:['Grossissement']},src:['COMIFER']},
+
+  {id:'panais',nom:'Panais',em:'🍠',fam:'Apiacées',gel:'Très rustique (−15°C en terre)',p:{plein_champ:{semis:[12,38],recolte:[38,12]}},
+   vars:[{n:'HOLLOW CROWN',t:'Long blanc classique',ab:true,note:'Référence'},{n:'GLADIATOR',t:'Long blanc F1',ab:false,note:'Rendement pro'},{n:'TENDER AND TRUE',t:'Faible cœur dur',ab:true,note:'Restauration'}],
+   mal:['Mouche de la carotte — Psila rosae','Alternaria','Fonte de semis'],
+   eau:{mm:[200,350],Kc:1.0,met:'Aspersion régulière',crit:null,sp:null},
+   fum:{N:[60,100],P:[40,80],K:[80,150],org:'Compost mûr uniquement (pas fumier frais)',note:''},
+   sv:{mo:[1.5,3.0],eff:'Compost mûr UNIQUEMENT — MO fraîche → racines fourchues [S12]',cov:['Phacélie','Trèfle inter-rang']},
+   def:{s:75,note:'Maintenir régularité',st:[]},src:['COMIFER']},
+
+  {id:'navet',nom:'Navet',em:'🟣',fam:'Brassicacées',gel:'Résiste −5°C',p:{plein_champ:{semis:[5,40],recolte:[14,52]},abri_froid:{semis:[1,8],recolte:[10,20]}},
+   vars:[{n:"BOULE D'OR",t:'Rond jaune',ab:true,note:'Très doux, circuit court'},{n:'MILAN PURPLE TOP',t:'Blanc à collet violet',ab:true,note:'Standard'},{n:'BLANC DU PONTAL',t:'Long blanc',ab:true,note:'Variété population Provence'},{n:'TOKYO CROSS',t:'Petit rond blanc F1',ab:false,note:'Ultra-précoce 40j'},{n:'VERTUS MARTEAU',t:'Plat blanc',ab:true,note:'Rustique hiver'}],
+   mal:['Hernie des choux — Plasmodiophora (rotation 5 ans)','Altise','Mildiou navet'],
+   eau:{mm:[150,280],Kc:1.05,met:'Aspersion ou goutte-à-goutte',crit:'Grossissement',sp:null},
+   fum:{N:[60,120],P:[40,80],K:[80,150],org:'Compost mûr',note:'pH 6.5–7.5 (réduit hernie)'},
+   sv:{mo:[2.0,3.5],cov:['Phacélie (30j rapide)'],nt:'TCS favorise réseau mycorrhizien brassicacées [S4]'},
+   def:{s:75,note:'Grossissement racine critique',st:['Grossissement']},src:['COMIFER','AgroBio Bretagne']},
+
+  {id:'chou_fleur',nom:'Chou-fleur',em:'🥦',fam:'Brassicacées',gel:'Résiste −5°C',p:{plein_champ:{semis:[13,33],plantation:[17,38],recolte:[1,52]},abri_froid:{semis:[44,10],plantation:[49,15],recolte:[10,25]}},
+   vars:[{n:'CLAPTON',t:'Blanc automne',ab:false,note:'Résistance hernie'},{n:'CHEDDAR',t:'Orange',ab:false,note:'Haute valeur'},{n:'GRAFFITI',t:'Violet',ab:false,note:'Marchés'},{n:'ROMANESCO VERONICA',t:'Vert romanesco',ab:false,note:'Circuit court'}],
+   mal:['Hernie des choux','Altise','Piéride du chou','Teigne — Plutella','Mildiou'],
+   eau:{mm:[350,500],Kc:1.05,met:'Aspersion ou goutte-à-goutte',crit:'Formation pomme (avortement si stress)',sp:null},
+   fum:{N:[150,250],P:[80,120],K:[150,250],org:'20 t/ha compost bovins',note:'pH 6.5–7.5. Molybdène + bore à surveiller'},
+   sv:{mo:[2.5,4.0],cov:['Avoine+vesce (précédent)','Trèfle (inter-rang)'],nt:'Rotation anti-hernie prime sur biologie [S4]'},
+   def:{s:75,note:'Formation pomme — stress → avortement',st:['Formation pomme']},src:['COMIFER','GRAB/ITAB']},
+
+  {id:'brocoli',nom:'Brocoli',em:'🥦',fam:'Brassicacées',gel:'Résiste −5°C',p:{plein_champ:{semis:[22,32],plantation:[28,38],recolte:[38,4]}},
+   vars:[{n:'CORONADO',t:'Brocoli à pomme',ab:false,note:'Rendement, robustesse'},{n:'CALABRESE',t:'Calabrais traditionnel',ab:true,note:'Qualité gustative'}],
+   mal:['Piéride du chou','Teigne','Hernie des choux','Altise'],
+   eau:{mm:[300,450],Kc:1.05,met:'Aspersion ou goutte-à-goutte',crit:null,sp:null},
+   fum:{N:[120,200],P:[70,110],K:[130,220],org:'15–30 t/ha compost',note:''},
+   sv:{mo:[2.0,3.5],cov:['Avoine+vesce','Phacélie']},
+   def:{s:75,note:'[S8]',st:[]},src:['COMIFER']},
+
+  {id:'chou_rave',nom:'Chou rave',em:'🟢',fam:'Brassicacées',gel:'Résiste −5°C',p:{plein_champ:{semis:[8,35],plantation:[13,40],recolte:[20,52]},abri_froid:{semis:[44,8],plantation:[49,13],recolte:[9,20]}},
+   vars:[{n:'EDER',t:'Blanc',ab:false,note:'Productif'},{n:'KOLIBRI',t:'Violet',ab:false,note:'Diversification'}],
+   mal:['Hernie des choux','Altise','Piéride'],
+   eau:{mm:[200,350],Kc:1.0,met:'Aspersion ou goutte-à-goutte',crit:null,sp:null},
+   fum:{N:[80,140],P:[50,80],K:[100,180],note:''},
+   sv:{mo:[2.0,3.5],cov:['Phacélie','Moutarde']},
+   def:{s:75,note:'[S8]',st:[]},src:['COMIFER']},
+
+  {id:'poireau',nom:'Poireau',em:'🌱',fam:'Alliacées',gel:'Très rustique (−15°C)',p:{plein_champ:{semis:[4,22],plantation:[17,30],recolte:[28,18]}},
+   vars:[{n:"BLEU DE SOLAISE",t:"Long d'hiver",ab:true,note:'Rustique, conservation'},{n:'MONSTRUEUX DE CARENTAN',t:"Gros d'hiver",ab:true,note:'Grosse tige, marché'},{n:'PANDORA',t:'Précoce été',ab:false,note:'Récolte dès S28'}],
+   mal:['Mildiou — Phytophthora porri','Teigne du poireau','Thrips','Rouille'],
+   eau:{mm:[350,500],Kc:1.1,met:'Aspersion ou goutte-à-goutte',crit:'Repiquage et croissance fût',sp:null},
+   fum:{N:[120,200],P:[60,100],K:[100,180],org:'20–30 t/ha compost',note:'60% N après repiquage en 2–4 fois'},
+   sv:{mo:[2.0,3.5],cov:['Seigle+vesce (précédent)','Phacélie'],nt:'Culture cycle long — sol biologiquement structuré [S4]'},
+   def:{s:75,note:'Croissance fût critique',st:['Croissance fût']},src:['COMIFER','JardinProvence']},
+
+  {id:'oignon',nom:'Oignon',em:'🧅',fam:'Alliacées',gel:'Résiste −5°C établi',p:{plein_champ:{semis:[5,44],plantation:[9,14],recolte:[24,36]}},
+   vars:[{n:'STUTTGARTER RIESEN',t:'Bulbille jaune',ab:false,note:'Standard facile'},{n:'ROUGE DE BRUNSWICK',t:'Rouge',ab:true,note:'Circuit court'},{n:'BLANC DE PARIS',t:'Blanc tiré',ab:false,note:'Primeur'}],
+   mal:['Mildiou oignon — Peronospora','Botrytis','Mouche de l\'oignon','Thrips'],
+   eau:{mm:[250,400],Kc:1.05,met:'Aspersion ou goutte-à-goutte',crit:'Formation bulbe',sp:'ARRÊTER 2–3 sem. avant récolte (conservation)'},
+   fum:{N:[80,140],P:[60,100],K:[100,180],note:'Soufre et bore à surveiller'},
+   sv:{mo:[1.5,3.0],cov:['Avoine (précédent hivernal)','Phacélie'],rN:'Étude 6 ans : rendement max à 263 kg/ha N ≈ 140–168 kg/ha → sobriété azotée [S11]'},
+   def:{s:70,note:'Arrêt 2–3 sem. avant récolte → conservation',st:['Formation bulbe']},src:['COMIFER','Sullivan 2007 HortScience']},
+
+  {id:'ail',nom:'Ail',em:'🧄',fam:'Alliacées',gel:'Très rustique',p:{plein_champ:{plantation:[43,48],recolte:[23,28]}},
+   vars:[{n:'GERMIDOUR',t:'Violet/rose',ab:false,note:'Label Rouge Provence'},{n:'MESSIDROME',t:'Blanc',ab:false,note:'Bonne conservation'},{n:'ROSE DE LAUTREC',t:'Rose AOP',ab:false,note:'Premium'}],
+   mal:['Mildiou ail','Fusariose','Acarien bulbes','Sclerotium'],
+   eau:{mm:[200,350],Kc:1.0,met:'Peu irrigué (pluies hivernales)',crit:'Formation bulbe',sp:'ARRÊTER dès jaunissement feuilles (3–4 sem. avant récolte)'},
+   fum:{N:[60,120],P:[40,80],K:[80,150],org:'15–25 t/ha fumier avant plantation automne',note:'Excès N → bulbes mal refermés'},
+   sv:{mo:[1.5,3.0],cov:['Seigle (précédent avant plantation automne)']},
+   def:{s:70,note:'Déficit contrôlé fin cycle → fermeture bulbes et conservation',st:['Formation bulbe']},src:['COMIFER']},
+
+  {id:'basilic',nom:'Basilic',em:'🌿',fam:'Lamiacées',gel:'Extrêmement sensible (>8°C)',p:{plein_champ:{semis:[14,18],plantation:[19,23],recolte:[23,40]},abri_froid:{semis:[9,13],plantation:[14,17],recolte:[18,42]},abri_chauffe:{semis:[1,4],plantation:[6,9],recolte:[10,48]}},
+   vars:[{n:'GRAND VERT GENOVES',t:'Genovese',ab:true,note:'Standard, pesto'},{n:'NAPOLETANO',t:'Grande feuille froissée',ab:false,note:'Restauration'},{n:'THAI',t:'Asiatique',ab:false,note:'Diversification'},{n:'CITRON',t:'Citronné',ab:false,note:'Circuit court'}],
+   mal:['Mildiou basilic — Peronospora belbahrii (ennemi n°1)','Pucerons','Fonte de semis','Botrytis (abri)'],
+   eau:{mm:[200,350],Kc:1.0,met:'Goutte-à-goutte IMPÉRATIF (mildiou si humidité foliaire)',crit:'Jeunes plants (dessèchement rapide)',sp:null},
+   fum:{N:[80,150],P:[40,70],K:[80,140],note:'Magnésium fréquemment limitant. pH 6–7.5'},
+   sv:{mo:[2.0,3.5],cov:['Phacélie (précédent rapide)','Trèfle nain (inter-rang)'],kc:'Kc : initial 0.5 · mi-saison 1.0 · fin 0.85 [S9 Irmak 2024]'},
+   def:{s:75,note:'Goutte-à-goutte OBLIGATOIRE — aspersion → mildiou Peronospora',st:['Toute la culture']},src:['GRAB','AgroBio Bretagne']},
+
+  {id:'persil',nom:'Persil',em:'🌿',fam:'Apiacées',gel:'Résiste −8°C',p:{plein_champ:{semis:[8,35],recolte:[18,52]},abri_froid:{semis:[42,8],recolte:[52,20]}},
+   vars:[{n:'FRISE TRIPLE',t:'Frisé',ab:true,note:'Classique, rendement'},{n:"PLAT GEANT D'ITALIE",t:'Plat',ab:true,note:'Cuisine, aromatique'}],
+   mal:['Fonte de semis','Septoriose','Pucerons'],
+   eau:{mm:[200,350],Kc:1.0,met:'Aspersion douce ou goutte-à-goutte',crit:'Levée lente (3 sem.) — sol constamment humide',sp:null},
+   fum:{N:[60,120],P:[40,70],K:[80,130],note:''},
+   sv:{mo:[2.0,3.5],kc:'Kc : initial 0.6 · mi-saison 1.0 · fin 0.9 [S9]'},
+   def:{s:75,note:'Levée très lente — maintenir humidité constante',st:['Levée']},src:['COMIFER','GRAB']},
+
+  {id:'coriandre',nom:'Coriandre',em:'🌿',fam:'Apiacées',gel:'Sensible',p:{plein_champ:{semis:[13,22],recolte:[16,35]}},
+   vars:[{n:'CONFETTI',t:'Feuille fine',ab:false,note:'Résistance montaison'}],
+   mal:['Fonte de semis','Pucerons','Montaison rapide en chaleur'],
+   eau:{mm:[100,200],Kc:0.95,met:'Aspersion fine à la levée',crit:null,sp:null},
+   fum:{N:[40,80],P:[30,50],K:[50,80],note:''},
+   sv:{mo:[1.5,3.0],kc:'Kc : initial 0.5 · mi-saison 0.95 · fin 0.8 [S9]'},
+   def:{s:75,note:'[S8]',st:[]},src:['COMIFER']},
+
+  {id:'artichaut',nom:'Artichaut',em:'🌺',fam:'Astéracées',gel:'Résiste −5/−8°C',p:{plein_champ:{plantation:[9,17],recolte:[14,48]}},
+   vars:[{n:'VIOLET DE PROVENCE',t:'Violet',ab:true,note:'Patrimonial, Provence'},{n:'MACAU',t:'Vert globe',ab:false,note:'Productivité'},{n:'ROMANESCO',t:'Violet allongé',ab:false,note:'Gastronomie'}],
+   mal:['Mildiou artichaut','Puceron — Capitophorus elaeagni','Botrytis','Rhizoctone'],
+   eau:{mm:[400,700],Kc:1.05,met:'Goutte-à-goutte',crit:'Formation capitules (manque → amertume)',sp:null},
+   fum:{N:[150,250],P:[80,120],K:[200,300],org:'30–50 t/ha compost tous les ans',note:'Culture pérenne très avide MO'},
+   sv:{mo:[2.5,4.5],eff:'Culture pérenne — capitalise MO sur 3–5 ans, viser 4%+ à partir 3e année [S2]',cov:['Trèfle blanc (inter-rang permanent)','Phacélie (avant replantation)'],algues:"Valorise composts d'algues — oligo-éléments côtiers"},
+   def:{s:70,note:'Capitules critiques — manque → amertume',st:['Formation capitules']},src:['COMIFER','CA83 Var']},
+
+  {id:'fenouil',nom:'Fenouil (bulbe)',em:'🌱',fam:'Apiacées',gel:'Sensible',p:{plein_champ:{semis:[13,30],plantation:[18,35],recolte:[26,48]},abri_froid:{semis:[40,10],plantation:[45,15],recolte:[52,22]}},
+   vars:[{n:'ROMANESCO',t:'Bulbeux classique',ab:false,note:'Standard marché'},{n:'ZEFA FINO',t:'Résistant montaison',ab:false,note:'Plantations précoces'}],
+   mal:['Fonte de semis','Pucerons','Mildiou'],
+   eau:{mm:[250,400],Kc:1.05,met:'Goutte-à-goutte ou aspersion',crit:'Gonflement bulbe — régularité',sp:null},
+   fum:{N:[80,140],P:[50,90],K:[100,180],org:'15–25 t/ha compost',note:''},
+   sv:{mo:[2.0,3.5],cov:['Phacélie','Vesce']},
+   def:{s:75,note:'Gonflement bulbe — régularité impérative',st:['Gonflement bulbe']},src:['COMIFER']},
+
+  {id:'celeri_branche',nom:'Céleri branche',em:'🌿',fam:'Apiacées',gel:'Résiste −3°C',p:{plein_champ:{semis:[8,16],plantation:[18,26],recolte:[30,50]}},
+   vars:[{n:'TENDERCRISP',t:'Vert croquant',ab:false,note:'Standard'},{n:'GIANT RED',t:'Rouge',ab:false,note:'Diversification'}],
+   mal:['Septoriose','Botrytis','Pucerons','Sclerotinia'],
+   eau:{mm:[400,600],Kc:1.05,met:'Goutte-à-goutte ou aspersion abondante',crit:null,sp:'Plante la plus sensible au stress — ne pas descendre sous 85% ETc'},
+   fum:{N:[150,250],P:[80,130],K:[200,300],org:'30–50 t/ha compost',note:'Calcium (tip burn) + bore (tige creuse) critiques'},
+   sv:{mo:[3.0,5.0],eff:'MO élevée régule humidité — clé pour éviter blocages [S2]',cov:['Seigle+vesce (précédent)','Phacélie']},
+   def:{s:85,note:'Culture la plus sensible — ne pas descendre sous 85% ETc',st:['Toute la culture']},src:['AgroBio Bretagne','GRAB','COMIFER']}
+];
+
+// ─── ÉTAT ───────────────────────────────────────────────
+let CZ=null, mode='plein_champ', selId=null, collapsed=new Set(), q='';
+const CW=Math.ceil((new Date()-new Date(new Date().getFullYear(),0,1))/(7*86400000));
+
+// ─── UTILS ──────────────────────────────────────────────
+const decal=(s,d)=>{if(s==null)return null;let r=s+d;if(r<1)r+=52;if(r>52)r-=52;return r};
+function gP(l,m){const d=CZ?CZ.d:0,raw=l.p[m];if(!raw)return null;const o={};for(const[k,v]of Object.entries(raw))o[k]=Array.isArray(v)?[decal(v[0],d),decal(v[1],d)]:v;return o}
+function w2d(w){const d=new Date(YEAR,0,1);d.setDate(d.getDate()+(w-1)*7);return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`}
+function getWW(){return parseInt(getComputedStyle(document.documentElement).getPropertyValue('--week-w'))||22}
+
+// ─── BARRE GANTT ────────────────────────────────────────
+function bar(d,f,cls){
+  const W=getWW();
+  if(f>=d)return `<div class="gbar ${cls}" style="left:${(d-1)*W}px;width:${(f-d+1)*W}px"></div>`;
+  return `<div class="gbar ${cls}" style="left:${(d-1)*W}px;width:${(52-d+1)*W}px"></div>`
+        +`<div class="gbar ${cls}" style="left:0;width:${f*W}px"></div>`;
+}
+
+// ─── SCROLL SYNC horizontal header ←→ corps ─────────────
+function initScrollSync(){
+  const host=document.getElementById('scrollHost');
+  const hw=document.getElementById('gHeadWrap');
+  if(!host||!hw)return;
+  host.addEventListener('scroll',()=>{hw.scrollLeft=host.scrollLeft},{passive:true});
+}
+
+// ─── GO ─────────────────────────────────────────────────
+function go(){
+  const cp=document.getElementById('cpIn').value.trim();
+  if(cp.length<2)return;
+  let dept=cp.substring(0,2).toUpperCase();
+  if(dept==='20')dept='83';
+  const zid=DZ[dept];
+  if(!zid){alert('Département non reconnu.');return}
+  CZ={id:zid,...ZONES[zid]};
+  document.getElementById('zonePill').textContent='📍 '+CZ.label;
+  document.getElementById('zonePill').classList.add('show');
+  document.getElementById('welcomeMsg').style.display='none';
+  document.getElementById('gtable').style.display='block';
+  render();
+  // Centrer sur semaine courante
+  setTimeout(()=>{
+    const W=getWW(), host=document.getElementById('scrollHost');
+    const x=Math.max(0,(CW-6)*W);
+    host.scrollLeft=x;
+    document.getElementById('gHeadWrap').scrollLeft=x;
+  },80);
+}
+
+// ─── RENDER ─────────────────────────────────────────────
+function render(){if(!CZ)return;renderHeader();renderSB();renderGantt()}
+
+function renderHeader(){
+  const gel=new Set(CZ.gel), W=getWW();
+  let h='<div class="g-head"><div class="g-months">';
+  for(let m=0;m<12;m++)h+=`<div class="g-month" style="width:${MW[m]*W}px">${ML[m]}</div>`;
+  h+='</div><div class="g-weeks">';
+  for(let s=1;s<=52;s++)h+=`<div class="g-week ${s===CW?'cur':''} ${gel.has(s)?'gel':''}" style="width:${W}px">${s%4===1?s:''}</div>`;
+  h+='</div><div class="gel-band">';
+  for(let s=1;s<=52;s++)h+=`<div class="gel-cell ${gel.has(s)?'gel':''}" style="width:${W}px">${gel.has(s)?'❄':''}</div>`;
+  h+='</div></div>';
+  document.getElementById('gHead').innerHTML=h;
+}
+
+function renderSB(){
+  const qL=q.toLowerCase();
+  let h='';
+  for(const cat of CATS){
+    const ls=LL.filter(l=>cat.ids.includes(l.id)&&(!qL||l.nom.toLowerCase().includes(qL)));
+    if(!ls.length)continue;
+    const open=!collapsed.has(cat.id);
+    h+=`<div class="cat-row" onclick="toggleCat('${cat.id}')"><span class="chevron ${open?'open':''}">▶</span><span>${cat.icon}</span>${cat.label}</div>`;
+    if(open)for(const l of ls){
+      const p=gP(l,mode), rec=p&&p.recolte?`Récolte S${p.recolte[0]}→S${p.recolte[1]}`:'';
+      h+=`<div class="leg-row-sb ${selId===l.id?'sel':''}" onclick="sel('${l.id}')">`
+        +`<span class="leg-em">${l.em}</span>`
+        +`<div style="min-width:0"><div class="leg-nm">${l.nom}</div>${rec?`<div class="leg-sb">${rec}</div>`:''}</div></div>`;
+    }
+  }
+  document.getElementById('sbBody').innerHTML=h;
+}
+
+function renderGantt(){
+  const gel=new Set(CZ.gel), W=getWW(), qL=q.toLowerCase();
+  let h=`<div class="cur-line" style="left:${(CW-0.5)*W}px"></div>`;
+  for(const cat of CATS){
+    const ls=LL.filter(l=>cat.ids.includes(l.id)&&(!qL||l.nom.toLowerCase().includes(qL)));
+    if(!ls.length||collapsed.has(cat.id))continue;
+    h+=`<div class="g-cat">${cat.icon} ${cat.label}</div>`;
+    for(const l of ls){
+      const p=gP(l,mode), isPc=mode==='plein_champ';
+      h+=`<div class="g-row ${selId===l.id?'sel':''}" onclick="sel('${l.id}')"><div class="g-row-bg">`;
+      for(let s=1;s<=52;s++)h+=`<div class="g-col ${gel.has(s)?'gel':''} ${s===CW?'cur':''} ${MD.includes(s)?'mf':''}" style="width:${W}px"></div>`;
+      h+=`</div>`;
+      if(p){
+        const sc=isPc?'semis':'a-semis',pc=isPc?'plant':'a-plant',rc=isPc?'rec':'a-rec';
+        if(p.semis)h+=bar(p.semis[0],p.semis[1],sc);
+        if(p.plantation)h+=bar(p.plantation[0],p.plantation[1],pc);
+        if(p.recolte)h+=bar(p.recolte[0],p.recolte[1],rc);
+        if(p.plantation)h+=`<div class="jal st" style="left:${(p.plantation[0]-1)*W+2}px">${w2d(p.plantation[0])}</div>`;
+        if(p.recolte){const xj=p.recolte[1]>=p.recolte[0]?p.recolte[1]*W-30:52*W-30;h+=`<div class="jal en" style="left:${xj}px">${w2d(p.recolte[1])}</div>`}
+      }else h+=`<span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:10px;color:#ccc">Non disponible dans ce mode</span>`;
+      h+=`</div>`;
+    }
+  }
+  document.getElementById('gtable').innerHTML=h;
+}
+
+// ─── FILTRES ────────────────────────────────────────────
+function setMode(m,el){mode=m;document.querySelectorAll('#modeChips .chip').forEach(c=>c.classList.remove('active'));el.classList.add('active');render()}
+function toggleCat(id){collapsed.has(id)?collapsed.delete(id):collapsed.add(id);render()}
+function filterQ(v){q=v;render()}
+
+// ─── SIDEBAR MOBILE ─────────────────────────────────────
+function toggleMobSb(){
+  const col=document.getElementById('sidebarCol');
+  const bd=document.getElementById('mobSbBackdrop');
+  const open=col.classList.toggle('mob-open');
+  bd.classList.toggle('show',open);
+}
+function closeMobSb(){
+  document.getElementById('sidebarCol').classList.remove('mob-open');
+  document.getElementById('mobSbBackdrop').classList.remove('show');
+}
+
+// ─── PANNEAU DÉTAIL ─────────────────────────────────────
+function openPanel(){
+  document.getElementById('dpanel').classList.add('open');
+  document.getElementById('dpBackdrop').classList.add('show');
+}
+function closeD(){
+  document.getElementById('dpanel').classList.remove('open');
+  document.getElementById('dpBackdrop').classList.remove('show');
+  selId=null;render();
+}
+
+function sel(id){
+  selId=id;
+  closeMobSb();
+  const l=LL.find(x=>x.id===id);
+  if(!l)return;
+  openPanel();
+
+  const gel=CZ?new Set(CZ.gel):new Set(), MW2=360, ww=MW2/52;
+  let mh=`<div class="mini-g"><div style="overflow-x:auto"><div class="mini-ms" style="width:${MW2}px">`;
+  for(let m=0;m<12;m++)mh+=`<div class="mini-m" style="width:${MW[m]*ww}px">${ML[m].substring(0,3)}</div>`;
+  mh+=`</div><div class="mini-bars" style="width:${MW2}px;position:relative">`;
+  for(let s=1;s<=52;s++)if(gel.has(s))mh+=`<div class="mbar gel" style="left:${(s-1)*ww}px;width:${ww}px"></div>`;
+  const dm=(m,sc,pc,rc)=>{const p=gP(l,m);if(!p)return;const db=(k,cls)=>{if(!p[k])return;const[d,f]=p[k];if(f>=d)mh+=`<div class="mbar ${cls}" style="left:${(d-1)*ww}px;width:${(f-d+1)*ww}px"></div>`;else{mh+=`<div class="mbar ${cls}" style="left:${(d-1)*ww}px;width:${(52-d+1)*ww}px"></div>`;mh+=`<div class="mbar ${cls}" style="left:0;width:${f*ww}px"></div>`}};db('semis',sc);db('plantation',pc);db('recolte',rc)};
+  dm('plein_champ','semis','plant','rec');dm('abri_froid','a-semis','a-plant','a-rec');
+  mh+=`</div><div class="mini-leg"><div class="mleg-i"><div class="mleg-d" style="background:var(--gel-bg);border:1px solid #7ab"></div>Gel</div><div class="mleg-i"><div class="mleg-d" style="background:var(--semis)"></div>Semis PC</div><div class="mleg-i"><div class="mleg-d" style="background:var(--plantation)"></div>Plant. PC</div><div class="mleg-i"><div class="mleg-d" style="background:var(--recolte)"></div>Récolte PC</div><div class="mleg-i"><div class="mleg-d" style="background:var(--abri);opacity:.7"></div>Abri</div></div></div></div>`;
+
+  const mps=[['plein_champ','🌞 Plein champ'],['abri_froid','🏗 Tunnel froid'],['serre_non_chauffee','🪟 Serre'],['abri_chauffe','🔥 Abri chauffé']];
+  let modeH=`<div style="font-size:11px;margin-bottom:4px">`;
+  for(const[m,lbl]of mps){if(!l.p[m])continue;const p=gP(l,m);modeH+=`<div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--border-light)"><strong>${lbl}</strong><br>`;if(p.semis)modeH+=`<span style="color:#9a7a00;font-size:10px">▪ Semis S${p.semis[0]}→S${p.semis[1]}</span> `;if(p.plantation)modeH+=`<span style="color:var(--plantation);font-size:10px">▪ Plant. S${p.plantation[0]}→S${p.plantation[1]}</span> `;if(p.recolte)modeH+=`<span style="color:var(--recolte);font-size:10px">▪ Récolte S${p.recolte[0]}→S${p.recolte[1]}</span>`;modeH+=`</div>`}
+  modeH+=`</div>`;
+
+  const gc=l.def&&l.def.s>=80?'#4a90b8':l.def&&l.def.s>=70?'#4caf50':'#e07030';
+
+  document.getElementById('dpInner').innerHTML=`
+  <div class="dhead">
+    <div class="dhead-top">
+      <div class="d-em">${l.em}</div>
+      <div class="d-title"><h2>${l.nom}</h2><div class="fam">${l.fam}</div></div>
+      <button class="d-close" onclick="closeD()">✕</button>
+    </div>
+    <div class="d-badges">
+      <span class="dbadge">❄️ ${l.gel}</span>
+      ${l.p.plein_champ?'<span class="dbadge" style="background:rgba(76,175,80,.2);color:#8de">🌞 PC</span>':''}
+      ${l.p.abri_froid?'<span class="dbadge">🏗 Tunnel</span>':''}
+      ${l.p.abri_chauffe?'<span class="dbadge">🔥 Chauffé</span>':''}
+    </div>
+  </div>
+  <div class="dtabs">
+    <button class="dtab active" onclick="dt(this,'dp1')">📅 Calendrier</button>
+    <button class="dtab" onclick="dt(this,'dp2')">💧 Eau</button>
+    <button class="dtab" onclick="dt(this,'dp3')">🌍 Sol vivant</button>
+    <button class="dtab" onclick="dt(this,'dp4')">🦠 Santé</button>
+  </div>
+  <div class="dpane active" id="dp1">
+    <div class="dsec">${mh}${modeH}</div>
+    ${l.vars&&l.vars.length?`<div class="dsec"><h4>Variétés recommandées</h4><ul class="var-list">${l.vars.map(v=>`<li class="var-item"><div class="var-name">${v.n}${v.ab?'<span class="ab-badge">AB</span>':''}${v.ok?'<span class="star"> ★</span>':''}</div><div class="var-type">${v.t}</div>${v.note?`<div class="var-note">${v.note}</div>`:''}</li>`).join('')}</ul></div>`:''}
+  </div>
+  <div class="dpane" id="dp2">
+    ${l.eau?`<div class="dsec"><h4>Besoins en eau — FAO-56</h4><div class="dcards"><div class="dcard eau"><div class="dlbl">Besoin cycle</div><div class="dval">${l.eau.mm[0]}–${l.eau.mm[1]}<span class="dunit"> mm</span></div></div><div class="dcard eau"><div class="dlbl">Kc max</div><div class="dval">${l.eau.Kc||'—'}</div></div></div><div class="note">🚿 <strong>Méthode :</strong> ${l.eau.met}</div>${l.eau.crit?`<div class="warn">⚠️ <strong>Stade critique :</strong> ${l.eau.crit}</div>`:''}${l.eau.sp?`<div class="info">ℹ️ ${l.eau.sp}</div>`:''}</div>`:''}
+    ${l.def?`<div class="dsec"><h4>Irrigation déficitaire <span class="sci" title="Sánchez 2021 Sci.Rep.">[S8]</span></h4><div class="g-wrap"><div class="gauge" style="background:${gc}"><div><div class="g-pct">${l.def.s}%</div><div class="g-lbl">ETc min</div></div></div><div class="g-info"><h5>Seuil de tolérance</h5><p>${l.def.note}</p></div></div><div style="font-size:9px;color:var(--text-soft);display:flex;justify-content:space-between;margin-bottom:2px"><span>50%</span><span>75%</span><span>100% ETc</span></div><div class="stress-tr"><div class="stress-pin" style="left:${(l.def.s-50)*2}%"></div></div><div class="stress-lbls"><span>🔴 Stress</span><span>🟡 Toléré</span><span>🔵 Optimal</span></div>${l.def.st&&l.def.st.length?`<div class="warn">🚫 <strong>Pas de déficit :</strong> ${l.def.st.join(', ')}</div>`:''}</div>`:''}
+  </div>
+  <div class="dpane" id="dp3">
+    ${l.sv?`<div class="dsec"><h4>MO cible <span class="sci" title="Oldfield 2022 SSSAJ">[S2]</span></h4><div style="background:var(--bg);border-radius:5px;padding:9px"><div class="mo-bar"><div class="mo-range" style="left:${l.sv.mo[0]/6*100}%;width:${(l.sv.mo[1]-l.sv.mo[0])/6*100}%"></div></div><div class="mo-lbl">${l.sv.mo[0]}% – ${l.sv.mo[1]}% MO</div></div>${l.sv.eff?`<div class="gnote">📈 ${l.sv.eff}</div>`:''}</div>
+    ${l.sv.cov&&l.sv.cov.length?`<div class="dsec"><h4>Couverts <span class="sci">[S5]</span></h4>${l.sv.cov.map(c=>`<span class="cv-tag">🌱 ${c}</span>`).join('')}</div>`:''}
+    ${l.sv.fix?`<div class="dsec"><h4>Fixation N <span class="sci">[S6]</span></h4><div class="gnote">${l.sv.fix}</div></div>`:''}
+    ${l.sv.nt?`<div class="dsec"><h4>Travail du sol <span class="sci">[S4]</span></h4><div class="note">${l.sv.nt}</div></div>`:''}
+    ${l.sv.pgpm?`<div class="info" style="margin-bottom:8px">🦠 <strong>PGPM :</strong> ${l.sv.pgpm}</div>`:''}
+    ${l.sv.rN?`<div class="dsec"><h4>Sobriété azotée <span class="sci">[S11]</span></h4><div class="note">${l.sv.rN}</div></div>`:''}
+    ${l.sv.algues?`<div class="info">🌊 ${l.sv.algues}</div>`:''}
+    ${l.sv.kc?`<div class="dsec"><h4>Kc affinés <span class="sci">[S9]</span></h4><div class="note">${l.sv.kc}</div></div>`:''}
+    `:`<div style="color:var(--text-soft);font-size:12px;padding:20px 0">Données sol vivant non disponibles.</div>`}
+    ${l.fum?`<div class="dsec"><h4>Fumure NPK <span class="sci">COMIFER</span></h4><div class="dcards"><div class="dcard n"><div class="dlbl">N</div><div class="dval">${l.fum.N[0]}–${l.fum.N[1]}<span class="dunit"> kg/ha</span></div></div><div class="dcard p"><div class="dlbl">P₂O₅</div><div class="dval">${l.fum.P[0]}–${l.fum.P[1]}<span class="dunit"> kg/ha</span></div></div><div class="dcard k"><div class="dlbl">K₂O</div><div class="dval">${l.fum.K[0]}–${l.fum.K[1]}<span class="dunit"> kg/ha</span></div></div>${l.fum.Ca?`<div class="dcard" style="border-color:#c080c0"><div class="dlbl">CaO</div><div class="dval">${l.fum.Ca[0]}–${l.fum.Ca[1]}<span class="dunit"> kg/ha</span></div></div>`:''}</div>${l.fum.org?`<div class="note">🐄 ${l.fum.org}</div>`:''}${l.fum.note?`<div class="note" style="font-size:10px">${l.fum.note}</div>`:''}</div>`:''}
+  </div>
+  <div class="dpane" id="dp4">
+    <div class="dsec"><h4>Maladies & ravageurs</h4><ul class="dis-list">${l.mal.map(m=>`<li>${m}</li>`).join('')}</ul></div>
+    <div style="font-size:9px;color:var(--text-soft);margin-top:10px;line-height:1.7">Sources : ${(l.src||[]).join(' · ')}</div>
+  </div>
+  <div class="dfooter">Base v5.0 — APREL 2025 · GRAB · COMIFER · FAO-56 · INRAE · Oldfield 2022 · Sánchez 2021 · Triple Performance</div>
+  `;
+  render();
+}
+
+function dt(btn,pid){
+  btn.closest('.dtabs').querySelectorAll('.dtab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('#dpInner .dpane').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById(pid).classList.add('active');
+}
+
+// ─── INIT ───────────────────────────────────────────────
+document.getElementById('cpIn').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeD();closeMobSb()}});
+initScrollSync();
+setTimeout(()=>{document.getElementById('cpIn').value='83143';go()},300);
+</script>
+</body>
+</html>
